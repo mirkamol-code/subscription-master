@@ -9,8 +9,10 @@ services:
     environment:
       # ── Runtime profile ──
       SPRING_PROFILES_ACTIVE: prod
-      # ── Database: Amazon RDS, connection set in .env ──
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?SPRING_DATASOURCE_URL is required}
+      # ── JVM heap: share of mem_limit, sized for a 1 GB host shared with Postgres ──
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70"
+      # ── Database: the db service below; credentials set in .env ──
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://db:5432/subscription_master_db}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?SPRING_DATASOURCE_USERNAME is required}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?SPRING_DATASOURCE_PASSWORD is required}
       # ── App settings ──
@@ -43,6 +45,10 @@ services:
       # ── SQL logging — keep off in production ──
       HIBERNATE_SHOW_SQL: "false"
       HIBERNATE_FORMAT_SQL: "false"
+    mem_limit: 640m
+    depends_on:
+      db:
+        condition: service_healthy
     # Published on the loopback interface only, for the host's Nginx; not reachable from outside
     ports:
       - "127.0.0.1:${APP_HOST_PORT:-8080}:8080"
@@ -54,6 +60,34 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  db:
+    container_name: subscription-master-db
+    restart: unless-stopped
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: subscription_master_db
+      POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME:?SPRING_DATASOURCE_USERNAME is required}
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?SPRING_DATASOURCE_PASSWORD is required}
+    # Tuned for a 1 GB host: small shared memory, few connections (one app, Hikari pool of 10)
+    command: >
+      postgres
+      -c shared_buffers=64MB
+      -c effective_cache_size=192MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=30
+    mem_limit: 256m
+    # No published port: only the app reaches it, over the compose network
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - subscribe-master-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d subscription_master_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   # Only for hosts without their own Nginx: docker compose --profile bundled-nginx up -d
   nginx:
@@ -75,3 +109,6 @@ services:
 networks:
   subscribe-master-network:
     driver: bridge
+
+volumes:
+  db-data:

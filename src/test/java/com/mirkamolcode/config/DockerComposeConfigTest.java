@@ -61,13 +61,52 @@ class DockerComposeConfigTest {
     }
 
     @Test
-    void app_shouldUseExternalDatabaseOnly() {
+    void app_shouldStartOnlyAfterDatabaseIsHealthy() {
         // when
         Map<String, Object> app = service("app");
 
         // then
-        assertThat(service("db")).isNull();
-        assertThat(app).doesNotContainKey("depends_on");
+        assertThat(String.valueOf(app.get("depends_on"))).isEqualTo("{db={condition=service_healthy}}");
+    }
+
+    @Test
+    void app_shouldConnectToComposeDatabaseByDefault() {
+        // given
+        String databaseName = environment("db").get("POSTGRES_DB");
+
+        // when
+        String datasourceUrl = appEnvironment().get("SPRING_DATASOURCE_URL");
+
+        // then
+        assertThat(datasourceUrl).isEqualTo("${SPRING_DATASOURCE_URL:-jdbc:postgresql://db:5432/" + databaseName + "}");
+    }
+
+    @Test
+    void db_shouldBeReachableOnlyFromComposeNetwork() {
+        // when
+        Map<String, Object> db = service("db");
+
+        // then
+        assertThat(db).doesNotContainKey("ports");
+    }
+
+    @Test
+    void db_shouldLogInWithTheAppDatasourceCredentials() {
+        // when
+        Map<String, String> db = environment("db");
+
+        // then
+        assertThat(db.get("POSTGRES_USER")).startsWith("${SPRING_DATASOURCE_USERNAME:?");
+        assertThat(db.get("POSTGRES_PASSWORD")).startsWith("${SPRING_DATASOURCE_PASSWORD:?");
+    }
+
+    @Test
+    void db_shouldKeepItsDataInNamedVolume() {
+        // when
+        Map<String, Object> db = service("db");
+
+        // then
+        assertThat((List<?>) db.get("volumes")).singleElement().asString().isEqualTo("db-data:/var/lib/postgresql/data");
     }
 
     @Test
@@ -89,9 +128,13 @@ class DockerComposeConfigTest {
         return names;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, String> appEnvironment() {
-        Map<String, Object> environment = (Map<String, Object>) service("app").get("environment");
+        return environment("app");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> environment(String serviceName) {
+        Map<String, Object> environment = (Map<String, Object>) service(serviceName).get("environment");
         Map<String, String> values = new LinkedHashMap<>();
         environment.forEach((key, value) -> values.put(key, String.valueOf(value)));
         return values;

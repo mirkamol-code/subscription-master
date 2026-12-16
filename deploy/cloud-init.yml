@@ -1,0 +1,87 @@
+#cloud-config
+# First-boot setup for the API droplet (Ubuntu 24.04).
+# Paste into DigitalOcean > Create Droplet > Advanced Options > Add Initialized Data.
+# Result: user "deploy" (key below; self-hosters put their own public key there), Docker + Compose, host Nginx
+# proxying api.subscriptionmaster.app to the app on 127.0.0.1:8080, 2 GB swap, firewall, no password SSH
+# (root keeps key-only login so the DigitalOcean web console still works),
+# nightly pg_dump of the compose db into /opt/subscription-master/backups (kept 7 days).
+# HTTPS is added afterwards with: sudo certbot --nginx -d api.subscriptionmaster.app
+
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - nginx
+  - certbot
+  - python3-certbot-nginx
+  - ufw
+  - fail2ban
+  - unattended-upgrades
+
+users:
+  - default
+  - name: deploy
+    groups: [sudo, docker]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKS1qsBLui2sRWWYEc47SAVo3rMeA1wIOJYDxjwis3Y5 subscription-master-deploy
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-hardening.conf
+    content: |
+      PermitRootLogin prohibit-password
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+  - path: /usr/local/bin/backup-subscription-master-db
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      dir=/opt/subscription-master/backups
+      mkdir -p "$dir"
+      chmod 700 "$dir"
+      docker exec subscription-master-db sh -c 'pg_dump -U "$POSTGRES_USER" -d subscription_master_db --format=custom' > "$dir/db-$(date +%F).dump"
+      find "$dir" -name 'db-*.dump' -mtime +7 -delete
+  - path: /etc/cron.d/subscription-master-backup
+    content: |
+      30 3 * * * root /usr/local/bin/backup-subscription-master-db >> /var/log/subscription-master-backup.log 2>&1
+  - path: /etc/nginx/sites-available/subscription-master
+    content: |
+      server {
+          listen 80;
+          listen [::]:80;
+          server_name api.subscriptionmaster.app;
+
+          location /api/ {
+              proxy_pass         http://127.0.0.1:8080;
+              proxy_http_version 1.1;
+              proxy_set_header   Host              $host;
+              proxy_set_header   X-Real-IP         $remote_addr;
+              proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+              proxy_set_header   X-Forwarded-Proto $scheme;
+              proxy_set_header   Connection        "";
+              proxy_read_timeout    60s;
+              proxy_connect_timeout 10s;
+              proxy_send_timeout    60s;
+          }
+
+          location / {
+              return 404;
+          }
+      }
+
+runcmd:
+  - install -d -o deploy -g deploy /opt/subscription-master
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - sysctl -w vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swappiness.conf
+  - rm -f /etc/nginx/sites-enabled/default
+  - ln -sf /etc/nginx/sites-available/subscription-master /etc/nginx/sites-enabled/subscription-master
+  - nginx -t && systemctl reload nginx
+  - systemctl enable --now docker fail2ban
+  - ufw allow OpenSSH
+  - ufw allow 'Nginx Full'
+  - ufw --force enable
+  - systemctl restart ssh
