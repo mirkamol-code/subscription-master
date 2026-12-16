@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DeployWorkflowTest {
     private static final Pattern REQUIRED_BY_COMPOSE = Pattern.compile("\\$\\{([A-Z0-9_]+):\\?");
     private static final Pattern NAME_LOOP = Pattern.compile("for name in ([A-Z0-9_ ]+);");
+    private static final String DEPLOY_STEP = "SSH To Server and Deploy";
 
     @Test
     void deploy_shouldReadEveryVariableComposeRequiresFromSecrets() {
@@ -46,10 +47,20 @@ class DeployWorkflowTest {
     @Test
     void deploy_shouldWriteEveryVariableComposeRequiresToServerEnv() {
         // when
-        Set<String> written = namesLoopedOver("SSH To EC2 and Deploy");
+        Set<String> written = namesLoopedOver(DEPLOY_STEP);
 
         // then
         assertThat(written).containsAll(requiredByCompose());
+    }
+
+    @Test
+    void deploy_shouldReachServerWithItsOwnKeyAndAddress() {
+        // when
+        Set<String> checked = namesLoopedOver("Check Required Secrets");
+
+        // then
+        assertThat(checked).contains("SERVER_SSH_PRIVATE_KEY", "SERVER_IP_ADDRESS");
+        assertThat(stepScript(DEPLOY_STEP)).contains("deploy@$SERVER_IP_ADDRESS");
     }
 
     @Test
@@ -65,7 +76,7 @@ class DeployWorkflowTest {
     @Test
     void deploy_shouldCheckHealthOfTheContainerComposeCreated() {
         // when
-        String script = stepScript("SSH To EC2 and Deploy");
+        String script = stepScript(DEPLOY_STEP);
 
         // then
         assertThat(script).contains("docker compose ps -q $DOCKER_COMPOSE_APP_SERVICE_NAME");
@@ -74,7 +85,7 @@ class DeployWorkflowTest {
 
     private static List<String> composeCommands(String... subcommands) {
         Pattern command = Pattern.compile("docker compose (?:" + String.join("|", subcommands) + ")\\b[^\\n|]*");
-        Matcher matcher = command.matcher(stepScript("SSH To EC2 and Deploy"));
+        Matcher matcher = command.matcher(stepScript(DEPLOY_STEP));
         List<String> found = new ArrayList<>();
         while (matcher.find())
             found.add(matcher.group().trim());
