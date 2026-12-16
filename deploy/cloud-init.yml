@@ -1,8 +1,9 @@
 #cloud-config
 # First-boot setup for the API droplet (Ubuntu 24.04).
 # Paste into DigitalOcean > Create Droplet > Advanced Options > Add Initialized Data.
-# Result: user "deploy" (same SSH key as root), Docker + Compose, host Nginx proxying
-# api.subscriptionmaster.app to the app on 127.0.0.1:8080, 2 GB swap, firewall, no root/password SSH,
+# Result: user "deploy" (key below; self-hosters put their own public key there), Docker + Compose, host Nginx
+# proxying api.subscriptionmaster.app to the app on 127.0.0.1:8080, 2 GB swap, firewall, no password SSH
+# (root keeps key-only login so the DigitalOcean web console still works),
 # nightly pg_dump of the compose db into /opt/subscription-master/backups (kept 7 days).
 # HTTPS is added afterwards with: sudo certbot --nginx -d api.subscriptionmaster.app
 
@@ -24,11 +25,13 @@ users:
     groups: [sudo, docker]
     shell: /bin/bash
     sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKS1qsBLui2sRWWYEc47SAVo3rMeA1wIOJYDxjwis3Y5 subscription-master-deploy
 
 write_files:
   - path: /etc/ssh/sshd_config.d/99-hardening.conf
     content: |
-      PermitRootLogin no
+      PermitRootLogin prohibit-password
       PasswordAuthentication no
       KbdInteractiveAuthentication no
   - path: /usr/local/bin/backup-subscription-master-db
@@ -70,8 +73,6 @@ write_files:
       }
 
 runcmd:
-  - install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-  - install -m 600 -o deploy -g deploy /root/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
   - install -d -o deploy -g deploy /opt/subscription-master
   - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
   - echo '/swapfile none swap sw 0 0' >> /etc/fstab
