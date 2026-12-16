@@ -2,7 +2,8 @@
 # First-boot setup for the API droplet (Ubuntu 24.04).
 # Paste into DigitalOcean > Create Droplet > Advanced Options > Add Initialized Data.
 # Result: user "deploy" (same SSH key as root), Docker + Compose, host Nginx proxying
-# api.subscriptionmaster.app to the app on 127.0.0.1:8080, 2 GB swap, firewall, no root/password SSH.
+# api.subscriptionmaster.app to the app on 127.0.0.1:8080, 2 GB swap, firewall, no root/password SSH,
+# nightly pg_dump of the compose db into /opt/subscription-master/backups (kept 7 days).
 # HTTPS is added afterwards with: sudo certbot --nginx -d api.subscriptionmaster.app
 
 package_update: true
@@ -30,6 +31,19 @@ write_files:
       PermitRootLogin no
       PasswordAuthentication no
       KbdInteractiveAuthentication no
+  - path: /usr/local/bin/backup-subscription-master-db
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      dir=/opt/subscription-master/backups
+      mkdir -p "$dir"
+      chmod 700 "$dir"
+      docker exec subscription-master-db sh -c 'pg_dump -U "$POSTGRES_USER" -d subscription_master_db --format=custom' > "$dir/db-$(date +%F).dump"
+      find "$dir" -name 'db-*.dump' -mtime +7 -delete
+  - path: /etc/cron.d/subscription-master-backup
+    content: |
+      30 3 * * * root /usr/local/bin/backup-subscription-master-db >> /var/log/subscription-master-backup.log 2>&1
   - path: /etc/nginx/sites-available/subscription-master
     content: |
       server {
