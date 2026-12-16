@@ -13,8 +13,8 @@ jobs:
       DOCKER_IMAGE_NAME: subscription-master
       DOCKER_COMPOSE_APP_SERVICE_NAME: app
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-      EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
-      EC2_PUBLIC_IP_ADDRESS: ${{ secrets.EC2_PUBLIC_IP_ADDRESS }}
+      SERVER_SSH_PRIVATE_KEY: ${{ secrets.SERVER_SSH_PRIVATE_KEY }}
+      SERVER_IP_ADDRESS: ${{ secrets.SERVER_IP_ADDRESS }}
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
@@ -38,7 +38,7 @@ jobs:
       - name: Check Required Secrets
         run: |
           missing=""
-          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOKEN_ENCRYPTION_KEY JWT_SECRET SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD; do
+          for name in SERVER_SSH_PRIVATE_KEY SERVER_IP_ADDRESS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOKEN_ENCRYPTION_KEY JWT_SECRET SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
@@ -65,9 +65,9 @@ jobs:
       - name: Setup SSH Agent
         uses: webfactory/ssh-agent@v0.10.0
         with:
-          ssh-private-key: ${{ env.EC2_SSH_PRIVATE_KEY }}
+          ssh-private-key: ${{ env.SERVER_SSH_PRIVATE_KEY }}
 
-      - name: SSH To EC2 and Deploy
+      - name: SSH To Server and Deploy
         run: |
           encode() { printf '%s' "$1" | base64 -w0; }
           SERVER_ENV=""
@@ -81,29 +81,12 @@ jobs:
           SERVER_ENV_B64=$(printf '%s' "$SERVER_ENV" | base64 -w0)
           echo "::add-mask::$SERVER_ENV_B64"
           COMPOSE_B64=$(base64 -w0 docker-compose.yml)
-          ssh -o StrictHostKeyChecking=no ubuntu@$EC2_PUBLIC_IP_ADDRESS "sudo bash -s" << EOF
+          ssh -o StrictHostKeyChecking=no deploy@$SERVER_IP_ADDRESS "sudo bash -s" << EOF
             set -e
 
-            # 1. Detect directory where subscription-master is running
-            COMPOSE_DIR=""
-            if docker inspect subscription-master >/dev/null 2>&1; then
-              COMPOSE_DIR=\$(docker inspect subscription-master --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null || true)
-            fi
-
-            if [ -z "\$COMPOSE_DIR" ] || [ ! -f "\$COMPOSE_DIR/docker-compose.yml" ]; then
-              for d in /root /home/ubuntu/app /home/ubuntu/subscription-master /home/ubuntu; do
-                if [ -f "\$d/docker-compose.yml" ]; then
-                  COMPOSE_DIR="\$d"
-                  break
-                fi
-              done
-            fi
-
-            if [ -z "\$COMPOSE_DIR" ]; then
-              COMPOSE_DIR="/home/ubuntu/app"
-              mkdir -p "\$COMPOSE_DIR"
-            fi
-
+            # 1. Work in the app directory created by deploy/cloud-init.yml
+            COMPOSE_DIR=/opt/subscription-master
+            mkdir -p "\$COMPOSE_DIR"
             echo "Deploying in directory: \$COMPOSE_DIR"
             cd "\$COMPOSE_DIR"
 

@@ -138,7 +138,7 @@ Copy [`.env.example`](.env.example) to `.env` and fill it in.
 | `GOOGLE_REDIRECT_URI` | no | Defaults to `{baseUrl}/api/login/oauth2/code/google`; set it when behind a proxy |
 | `FRONTEND_BASE_URL` | no | Where login redirects with the one-time code; default `http://localhost:5173` |
 | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | yes | PostgreSQL credentials; there are no built-in defaults |
-| `SPRING_DATASOURCE_URL` | no | PostgreSQL URL, default `jdbc:postgresql://localhost:5222/subscription_master_db`; Amazon RDS in production |
+| `SPRING_DATASOURCE_URL` | no | PostgreSQL URL, default `jdbc:postgresql://localhost:5222/subscription_master_db`; Neon in production (`?sslmode=require`) |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | docker-compose-db-only | Local development database container |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | no | Web Push keys; push is disabled while empty (`npx web-push generate-vapid-keys`) |
 | `VAPID_SUBJECT` | no | Contact for push services, default `mailto:admin@subscriptionmaster.app` |
@@ -217,7 +217,7 @@ Copy [`.env.example`](.env.example) to `.env` and fill it in.
 mvn clean verify
 ```
 
-To run the app in a container instead, put the same variables in `.env` and run `docker compose up --build -d`. `docker-compose.yml` has no database of its own: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` must point to one (Amazon RDS in production).
+To run the app in a container instead, put the same variables in `.env` and run `docker compose up --build -d`. `docker-compose.yml` has no database of its own: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` must point to one (Neon Postgres in production).
 
 ## Self-hosting
 
@@ -229,7 +229,8 @@ You can run your own copy. You bring your own Google Cloud project, OAuth client
 4. **Run:** build the image (`docker compose up --build -d`) next to a PostgreSQL 16 database. Run exactly **one** app container: scheduled jobs assume a single instance.
 5. **Frontend:** deploy [subscription-master-frontend](https://github.com/mirkamol-code/subscription-master-frontend) and set `FRONTEND_BASE_URL` to its address.
 6. **Maintainer-specific files you can replace or ignore:**
-   - `.github/workflows/deploy.yml` deploys the official instance to the maintainer's EC2 host.
+   - `.github/workflows/deploy.yml` deploys the official instance to the maintainer's DigitalOcean droplet.
+   - `deploy/cloud-init.yml` sets up that droplet on first boot (Docker, host Nginx, swap, firewall); change the domain in it to yours.
    - `nginx/nginx.conf` uses the official domains.
 
 The software is provided under the MIT License, without warranty. You are responsible for the security and privacy of the data your instance stores.
@@ -249,7 +250,7 @@ The software is provided under the MIT License, without warranty. You are respon
 | Reports | Apache POI |
 | API docs | Springdoc OpenAPI / Swagger UI |
 | Testing | JUnit 5, AssertJ, Mockito, Testcontainers, WireMock |
-| Delivery | Docker, Docker Compose, Jib, Nginx, AWS EC2, GitHub Actions |
+| Delivery | Docker, Docker Compose, Jib, Nginx, DigitalOcean, Neon Postgres, GitHub Actions |
 
 ## Contributing
 

@@ -9,7 +9,7 @@ services:
     environment:
       # ── Runtime profile ──
       SPRING_PROFILES_ACTIVE: prod
-      # ── Database: Amazon RDS, connection set in .env ──
+      # ── Database: Neon Postgres, connection set in .env ──
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?SPRING_DATASOURCE_URL is required}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?SPRING_DATASOURCE_USERNAME is required}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?SPRING_DATASOURCE_PASSWORD is required}

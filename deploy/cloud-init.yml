@@ -1,0 +1,72 @@
+#cloud-config
+# First-boot setup for the API droplet (Ubuntu 24.04).
+# Paste into DigitalOcean > Create Droplet > Advanced Options > Add Initialized Data.
+# Result: user "deploy" (same SSH key as root), Docker + Compose, host Nginx proxying
+# api.subscriptionmaster.app to the app on 127.0.0.1:8080, 2 GB swap, firewall, no root/password SSH.
+# HTTPS is added afterwards with: sudo certbot --nginx -d api.subscriptionmaster.app
+
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - nginx
+  - certbot
+  - python3-certbot-nginx
+  - ufw
+  - fail2ban
+  - unattended-upgrades
+
+users:
+  - default
+  - name: deploy
+    groups: [sudo, docker]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-hardening.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+  - path: /etc/nginx/sites-available/subscription-master
+    content: |
+      server {
+          listen 80;
+          listen [::]:80;
+          server_name api.subscriptionmaster.app;
+
+          location /api/ {
+              proxy_pass         http://127.0.0.1:8080;
+              proxy_http_version 1.1;
+              proxy_set_header   Host              $host;
+              proxy_set_header   X-Real-IP         $remote_addr;
+              proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+              proxy_set_header   X-Forwarded-Proto $scheme;
+              proxy_set_header   Connection        "";
+              proxy_read_timeout    60s;
+              proxy_connect_timeout 10s;
+              proxy_send_timeout    60s;
+          }
+
+          location / {
+              return 404;
+          }
+      }
+
+runcmd:
+  - install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+  - install -m 600 -o deploy -g deploy /root/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
+  - install -d -o deploy -g deploy /opt/subscription-master
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - sysctl -w vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swappiness.conf
+  - rm -f /etc/nginx/sites-enabled/default
+  - ln -sf /etc/nginx/sites-available/subscription-master /etc/nginx/sites-enabled/subscription-master
+  - nginx -t && systemctl reload nginx
+  - systemctl enable --now docker fail2ban
+  - ufw allow OpenSSH
+  - ufw allow 'Nginx Full'
+  - ufw --force enable
+  - systemctl restart ssh
