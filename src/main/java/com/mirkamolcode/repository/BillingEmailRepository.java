@@ -3,6 +3,7 @@ package com.mirkamolcode.repository;
 import com.mirkamolcode.detection.EmailKind;
 import com.mirkamolcode.entity.BillingEmail;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +13,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 public interface BillingEmailRepository extends JpaRepository<BillingEmail, Long> {
     @Query("""
@@ -43,13 +43,18 @@ public interface BillingEmailRepository extends JpaRepository<BillingEmail, Long
             order by e.receivedAt desc""")
     List<BillingEmail> findBySubscriptionIdOrderByReceivedAtDesc(@Param("subscriptionId") Long subscriptionId);
 
-    @Transactional
-    @Modifying
+    @Query("""
+            select e.gmailMessageId from BillingEmail e
+             where e.user.id = :userId and e.kind = com.mirkamolcode.detection.EmailKind.IRRELEVANT
+               and e.receivedAt >= :since""")
+    List<String> findIrrelevantMessageIdsReceivedSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+    @Modifying(flushAutomatically = true)
     @Query("""
             delete from BillingEmail e
              where e.user.id = :userId and e.kind = com.mirkamolcode.detection.EmailKind.IRRELEVANT
-               and e.gmailMessageId in :gmailMessageIds""")
-    int deleteIrrelevantAmong(@Param("userId") Long userId, @Param("gmailMessageIds") Collection<String> gmailMessageIds);
+               and e.gmailMessageId = :gmailMessageId""")
+    int deleteIrrelevant(@Param("userId") Long userId, @Param("gmailMessageId") String gmailMessageId);
 
     @Modifying
     @Query("delete from BillingEmail e where e.user.id = :userId")

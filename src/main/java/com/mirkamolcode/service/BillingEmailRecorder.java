@@ -13,6 +13,7 @@ import com.mirkamolcode.detection.BillingEmailAnalyzer;
 import com.mirkamolcode.detection.Confidence;
 import com.mirkamolcode.detection.DetectedCharge;
 import com.mirkamolcode.detection.EmailKind;
+import com.mirkamolcode.exception.GmailDisconnectedException;
 import com.mirkamolcode.detection.Merchant;
 import com.mirkamolcode.detection.ParsedBilling;
 import com.mirkamolcode.entity.BillingEmail;
@@ -90,6 +91,15 @@ public class BillingEmailRecorder {
         this.priceChanges = priceChanges;
         this.merchants = merchants;
         this.categories = categories;
+    }
+
+    public void recheck(Long userId, GmailMessage message) {
+        if (connections.findLockedByUserId(userId).filter(GmailConnection::isConnected).isEmpty())
+            throw new GmailDisconnectedException("Gmail was disconnected during the rescan");
+        if (analyzer.analyze(message).kind() == EmailKind.IRRELEVANT)
+            return;
+        billingEmails.deleteIrrelevant(userId, message.id());
+        record(userId, message);
     }
 
     public void record(Long userId, GmailMessage message) {

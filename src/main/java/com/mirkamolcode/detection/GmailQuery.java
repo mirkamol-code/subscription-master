@@ -1,6 +1,8 @@
 package com.mirkamolcode.detection;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -23,6 +25,16 @@ public class GmailQuery {
 
     public String buildLookbackQuery() {
         return candidates + " newer_than:" + lookback;
+    }
+
+    public Instant calculateLookbackStart(Instant now) {
+        int amount = Integer.parseInt(lookback.substring(0, lookback.length() - 1));
+        ZonedDateTime utcNow = now.atZone(ZoneOffset.UTC);
+        return switch (lookback.charAt(lookback.length() - 1)) {
+            case 'd' -> utcNow.minusDays(amount).toInstant();
+            case 'y' -> utcNow.minusYears(amount).toInstant();
+            default -> utcNow.minusMonths(amount).toInstant();
+        };
     }
 
     public String buildReceivedAfterQuery(Instant instant) {

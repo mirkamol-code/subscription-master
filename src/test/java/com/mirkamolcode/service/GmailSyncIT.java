@@ -238,20 +238,58 @@ class GmailSyncIT extends AbstractTestConfig {
     }
 
     @Test
-    void sync_shouldRecheckEmailMarkedIrrelevant_whenDetectionRulesChanged() {
+    void sync_shouldRecheckEmailMarkedIrrelevant_evenWhenLookbackSearchDoesNotListIt() {
         // given
         GMAIL.mailbox(NETFLIX_OCT);
         underTest.sync(userId);
         User user = userRepository.findById(userId).orElseThrow();
         billingEmailRepository.save(BillingEmail.irrelevant(user, NETFLIX_NOV.id(), NETFLIX_NOV.receivedAt()));
+        GMAIL.deliver(NETFLIX_NOV);
         jdbc.update("update gmail_connections set detection_rules_version = 0 where user_id = ?", userId);
-        GMAIL.mailbox(NETFLIX_NOV, NETFLIX_OCT);
 
         // when
         underTest.sync(userId);
 
         // then
         assertThat(subscription("netflix").getLastPaymentDate()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void sync_shouldKeepIrrelevantEmail_whenItIsStillIrrelevantUnderNewRules() {
+        // given
+        GMAIL.mailbox(NEWSLETTER, NETFLIX_OCT);
+        underTest.sync(userId);
+        jdbc.update("update gmail_connections set detection_rules_version = 0 where user_id = ?", userId);
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        assertThat(billingEmailRepository.existsByUserIdAndGmailMessageId(userId, NEWSLETTER.id())).isTrue();
+    }
+
+    @Test
+    void sync_shouldNotMarkRulesCurrent_whenGmailIsDisconnectedDuringRescan() throws Exception {
+        // given
+        GMAIL.mailbox(NETFLIX_OCT);
+        underTest.sync(userId);
+        jdbc.update("update gmail_connections set detection_rules_version = 0 where user_id = ?", userId);
+        GMAIL.mailbox(NETFLIX_NOV, NETFLIX_OCT);
+        GMAIL.blockFetchOf(NETFLIX_NOV.id());
+        ExecutorService threads = Executors.newSingleThreadExecutor();
+        Future<Boolean> running = threads.submit(() -> underTest.sync(userId));
+        GMAIL.awaitBlockedFetch();
+        jdbc.update("update gmail_connections set status = 'DISCONNECTED' where user_id = ?", userId);
+
+        // when
+        GMAIL.releaseFetch();
+        running.get(5, TimeUnit.SECONDS);
+        threads.shutdown();
+
+        // then
+        Integer rulesVersion = jdbc.queryForObject("select detection_rules_version from gmail_connections where user_id = ?",
+                Integer.class, userId);
+        assertThat(rulesVersion).isZero();
     }
 
     @Test

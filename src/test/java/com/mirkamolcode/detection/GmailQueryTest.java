@@ -56,6 +56,15 @@ class GmailQueryTest {
     }
 
     @Test
+    void calculateLookbackStart_shouldGoBackThirteenMonths() {
+        // when
+        Instant start = underTest.calculateLookbackStart(Instant.parse("2026-12-23T12:00:00Z"));
+
+        // then
+        assertThat(start).isEqualTo(Instant.parse("2025-11-23T12:00:00Z"));
+    }
+
+    @Test
     void buildReceivedAfterQuery_shouldUseEpochSeconds() {
         // when
         String query = underTest.buildReceivedAfterQuery(Instant.parse("2026-10-01T00:00:00Z"));
