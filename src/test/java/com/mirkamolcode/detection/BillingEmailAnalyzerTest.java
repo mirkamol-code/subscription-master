@@ -945,6 +945,76 @@ class BillingEmailAnalyzerTest {
     }
 
     @Test
+    void analyze_shouldWaitForRepeat_whenOrderTermIsSeveralYears() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Domains <billing@acmedomains.example>", "Order Summary #8001", null,
+                "Domain Registration example.com 2 years\nTotal $24.00"));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.isPayment()).isFalse();
+    }
+
+    @Test
+    void analyze_shouldIgnoreFreeForeverPlan_thatRenewsAutomatically() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Notes <billing@acmenotes.example>", "Your receipt", null,
+                "Welcome to the Free plan. Total $0.00 per month. Your plan renews automatically."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.IRRELEVANT);
+    }
+
+    @Test
+    void analyze_shouldKeepPayment_whenReceiptEndsWithZeroBalanceDue() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Netflix <info@account.netflix.com>", "Your receipt", null,
+                "Total: $10.00\nAmount paid: $10.00\nTotal due: $0.00\nYour plan renews automatically."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.RECEIPT);
+    }
+
+    @Test
+    void analyze_shouldNotStartTrial_forUnreadPlatformInvoice() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-12-07T13:20:00Z"),
+                "Apple <no_reply@email.apple.com>", "Your invoice from Apple.", null,
+                "Rechnung\nSome Game Plus\nTotal US$0,00\nYour subscription will automatically renew."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isNotEqualTo(EmailKind.TRIAL_STARTED);
+    }
+
+    @Test
+    void analyze_shouldNotRecordPayment_whenNoticeOnlyQuotesFinalCost() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Netflix <info@account.netflix.com>", "About your plan", null,
+                "From March 1 your plan's final cost will be $12.00 per month."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.isPayment()).isFalse();
+    }
+
+    @Test
     void analyze_shouldIgnoreZeroPricedFreePlan_withoutAutoRenewal() {
         // given
         GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),

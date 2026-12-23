@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class EmailClassifier {
     private static final Pattern REPLY_OR_FORWARD = Pattern.compile("(?iu)^\\s*(?:re|fwd?)\\s*:");
+    private static final Pattern MULTI_UNIT_TERM = Pattern.compile(
+            "(?iu)(?<![\\p{L}\\p{N}])(?:[2-9]|1[0-9]|two|three|four|five|six|ten)[- ](?:years?|months?)(?:\\(s\\))?(?![\\p{L}\\p{N}])");
     private static final Pattern REPOSITORY_TAG = Pattern.compile("\\[\\p{Alpha}[\\w.-]*/[\\w.-]+\\]");
 
     private final Pattern receiptSubject;
@@ -34,6 +36,7 @@ public class EmailClassifier {
     private final Pattern accessEnds;
     private final Pattern accessEndsNow;
     private final Pattern renewalEnabled;
+    private final Pattern freeTier;
     private final Pattern invoice;
     private final Pattern nonBilling;
 
@@ -59,6 +62,7 @@ public class EmailClassifier {
         this.accessEnds = anyPhrase(keywords.accessEnds());
         this.accessEndsNow = anyPhrase(keywords.accessEndsNow());
         this.renewalEnabled = anyPhrase(keywords.renewalEnabled());
+        this.freeTier = anyPhrase(keywords.freeTier());
         this.invoice = anyPhrase(keywords.invoice());
         this.nonBilling = anyPhrase(keywords.nonBilling());
     }
@@ -117,6 +121,14 @@ public class EmailClassifier {
 
     public boolean confirmsAutoRenewal(GmailMessage message) {
         return matchesSubjectOrBody(renewalEnabled, message);
+    }
+
+    public boolean mentionsFreeTier(GmailMessage message) {
+        return matchesSubjectOrBody(freeTier, message);
+    }
+
+    public boolean mentionsMultiUnitTerm(GmailMessage message) {
+        return matchesSubjectOrBody(MULTI_UNIT_TERM, message);
     }
 
     public boolean mentionsRecurringBilling(GmailMessage message) {

@@ -55,7 +55,7 @@ class MerchantResolverTest {
 
         // then
         assertThat(merchant.displayName()).isEqualTo("Namecheap");
-        assertThat(merchant.key()).isEqualTo("namecheap");
+        assertThat(merchant.key()).isEqualTo("namecheap-support");
     }
 
     @Test

@@ -195,7 +195,10 @@ class HeuristicParserTest {
             "Headphones with 1 year warranty. Total $59.00",
             "Includes 1-year protection plan. Total $59.00",
             "Your first order one year ago. Total $59.00",
-            "Get 1 month free. Total $59.00"})
+            "Get 1 month free. Total $59.00",
+            "Warranty: 1 year. Total $59.00",
+            "Protection: 1 Year. Total $59.00",
+            "Return within 1 month. Total $59.00"})
     void parse_shouldNotReadProductTermsAsBillingCycle(String text) {
         // when
         ParsedBilling parsed = underTest.parse(message(text)).orElseThrow();

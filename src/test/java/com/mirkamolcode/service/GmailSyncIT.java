@@ -856,7 +856,7 @@ class GmailSyncIT extends AbstractTestConfig {
         underTest.sync(userId);
 
         // then
-        webTestClient.get().uri(API + "/subscriptions/" + subscription("namecheap").getId()).header("Authorization", bearer(tokens)).exchange()
+        webTestClient.get().uri(API + "/subscriptions/" + subscription("namecheap-support").getId()).header("Authorization", bearer(tokens)).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.category").isEqualTo("INFRASTRUCTURE")
@@ -875,7 +875,7 @@ class GmailSyncIT extends AbstractTestConfig {
         underTest.sync(userId);
 
         // then
-        webTestClient.get().uri(API + "/subscriptions/" + subscription("name-com").getId()).header("Authorization", bearer(tokens)).exchange()
+        webTestClient.get().uri(API + "/subscriptions/" + subscription("name-com-support").getId()).header("Authorization", bearer(tokens)).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.category").isEqualTo("INFRASTRUCTURE");

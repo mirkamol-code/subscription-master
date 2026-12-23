@@ -51,7 +51,8 @@ public class MerchantResolver {
             return bySender.map(MerchantResolver::toMerchant);
         if (findNamedIn(message.subject(), merchants).isPresent())
             return Optional.empty();
-        return Optional.of(unknownMerchant(senderLabel(message), message.senderDomain(), toSlug(message.senderDomain())));
+        Merchant unknown = unknownMerchant(senderLabel(message), message.senderDomain(), toSlug(message.senderDomain()));
+        return Optional.of(unknown.withDisplayName(dropTrailingRoleWord(unknown.displayName())));
     }
 
     public Merchant resolveService(String title) {
@@ -136,7 +137,7 @@ public class MerchantResolver {
     }
 
     private static String senderLabel(GmailMessage message) {
-        return message.senderName().isBlank() ? extractOrganizationLabel(message.senderDomain()) : dropTrailingRoleWord(message.senderName());
+        return message.senderName().isBlank() ? extractOrganizationLabel(message.senderDomain()) : message.senderName();
     }
 
     private Merchant unknownMerchant(String displayName, String logoDomain, String keyIfNameIsReserved) {

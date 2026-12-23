@@ -42,7 +42,7 @@ public class HeuristicParser implements EmailParser {
             "(?i)\\brenews?(?: on)?\\b|renewal date|next (?:billing|payment|charge)(?: date)?|will be (?:charged|billed)|next bill");
 
     private static String singleUnitTerm(String unit) {
-        return "(?:1|one)[- ]" + unit + "s?(?:\\(s\\))?";
+        return "(?<!(?:warranty|guarantee|protection|within|return)\\W{1,3})(?:1|one)[- ]" + unit + "s?(?:\\(s\\))?";
     }
 
     @Override

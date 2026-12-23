@@ -62,7 +62,7 @@ public class BillingEmailAnalyzer {
             return BillingEmailAnalysis.of(kind, merchant, null, null);
 
         Optional<ParsedBilling> parsedAsWritten = parseWithFirstMatchingParser(message);
-        if (isFreeFirstBillingCycle(parsedAsWritten, message))
+        if (unreadPlatform == null && isFreeFirstBillingCycle(parsedAsWritten, message))
             return BillingEmailAnalysis.trialStarted(merchant, toFreeFirstCycleTrial(parsedAsWritten.get(), merchant, message));
         Optional<ParsedBilling> parsed = parsedAsWritten.map(BillingEmailAnalyzer::dropNonPositiveAmount);
         if (classifier.mentionsFreePlan(message) && !hasAmount(parsed))
@@ -123,7 +123,13 @@ public class BillingEmailAnalyzer {
 
     private boolean isFreeFirstBillingCycle(Optional<ParsedBilling> parsed, GmailMessage message) {
         return parsed.filter(ParsedBilling::hasAmount).map(billing -> billing.amount().signum() == 0).orElse(false)
-                && classifier.confirmsAutoRenewal(message);
+                && hasNoPositiveAmount(message)
+                && classifier.confirmsAutoRenewal(message)
+                && !classifier.mentionsFreeTier(message);
+    }
+
+    private static boolean hasNoPositiveAmount(GmailMessage message) {
+        return MoneyParser.findAll(message.bodyText()).stream().noneMatch(match -> match.money().amount().signum() > 0);
     }
 
     private static TrialDetails toFreeFirstCycleTrial(ParsedBilling billing, Merchant merchant, GmailMessage message) {
@@ -143,6 +149,8 @@ public class BillingEmailAnalyzer {
 
     private boolean hasRecurringBilling(Optional<ParsedBilling> parsed, GmailMessage message) {
         boolean hasCycle = parsed.map(ParsedBilling::hasCycle).orElse(false);
+        if (!hasCycle && classifier.mentionsMultiUnitTerm(message))
+            return false;
         return hasAmount(parsed) && (hasCycle || classifier.mentionsRecurringBilling(message));
     }
 
