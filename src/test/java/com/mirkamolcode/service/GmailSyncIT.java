@@ -844,6 +844,44 @@ class GmailSyncIT extends AbstractTestConfig {
     }
 
     @Test
+    void sync_shouldDetectInfrastructure_forDomainOrderFromUnknownRegistrar() {
+        // given
+        GMAIL.mailbox(EmailFixtures.authenticated(new GmailMessage("domain-order", "t-domain", Instant.parse("2026-11-06T20:04:51Z"),
+                "Namecheap Support <support@namecheap.example>", "Namecheap Order Summary (Order# 100000001);",
+                "<p>Final Cost: $12.28</p><table><tr><td>Domain Registration example.com</td><td>1 year</td><td>$12.28</td></tr>"
+                        + "<tr><td colspan=\"4\">TOTAL</td><td>$12.28</td></tr></table><p>Renewals: select auto-renewal for your domains.</p>",
+                "Final Cost : $12.28\nOrder details are available only in HTML email.")));
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        webTestClient.get().uri(API + "/subscriptions/" + subscription("namecheap").getId()).header("Authorization", bearer(tokens)).exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.category").isEqualTo("INFRASTRUCTURE")
+                .jsonPath("$.categorySource").isEqualTo("DETECTED");
+    }
+
+    @Test
+    void sync_shouldDetectInfrastructure_forFreeFirstYearDomainTrial() {
+        // given
+        GMAIL.mailbox(EmailFixtures.authenticated(new GmailMessage("domain-free-year", "t-free-year", Instant.parse("2026-08-22T07:47:55Z"),
+                "name.com Support <noreply@name.example>", "Name.com - Order Confirmation - 20000001", null,
+                "Automatic renewal is now enabled through your default payment profile.\n"
+                        + "example.app Registration 1 year(s) $0.00 Success\nOrder Total: $0.00")));
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        webTestClient.get().uri(API + "/subscriptions/" + subscription("name-com").getId()).header("Authorization", bearer(tokens)).exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.category").isEqualTo("INFRASTRUCTURE");
+    }
+
+    @Test
     void sync_shouldKeepCategoryTheUserChose_whenLaterReceiptArrives() {
         // given
         GMAIL.mailbox(NETFLIX_SEP);

@@ -31,6 +31,34 @@ class CategoryClassifierTest {
     }
 
     @Test
+    void classify_shouldDetectInfrastructure_fromDomainOrderLine() {
+        // when
+        CategoryGuess guess = underTest.classify(unknown("name.com"), List.of("Name.com - Order Confirmation - 20000001", "name.example",
+                "Here's a summary of your order.\nexample.app Registration 1 year(s) $0.00 Success"));
+
+        // then
+        assertThat(guess).isEqualTo(new CategoryGuess(SubscriptionCategory.INFRASTRUCTURE, CategoryConfidence.MEDIUM));
+    }
+
+    @Test
+    void classify_shouldDetectInfrastructure_fromDomainRenewalWording() {
+        // when
+        CategoryGuess guess = underTest.classify(unknown("Acme Domains"), List.of("Your receipt", "Domain Renewal mirkamol.example 1 year"));
+
+        // then
+        assertThat(guess).isEqualTo(new CategoryGuess(SubscriptionCategory.INFRASTRUCTURE, CategoryConfidence.MEDIUM));
+    }
+
+    @Test
+    void classify_shouldNotReadWebsiteAddressAlone_asDomainOrder() {
+        // when
+        CategoryGuess guess = underTest.classify(unknown("Acme"), List.of("Your receipt", "Visit acme.example for help. Event registration closes soon."));
+
+        // then
+        assertThat(guess).isEqualTo(new CategoryGuess(SubscriptionCategory.OTHER, CategoryConfidence.LOW));
+    }
+
+    @Test
     void classify_shouldFallBackToOther_whenOnlyOneSignalMatches() {
         // when
         CategoryGuess guess = underTest.classify(unknown("Acme"), List.of("Your hosting invoice"));
