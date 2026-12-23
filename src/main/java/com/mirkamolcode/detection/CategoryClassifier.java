@@ -15,6 +15,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class CategoryClassifier {
     private static final int SIGNALS_NEEDED = 2;
+    private static final Pattern DOMAIN_ORDER = Pattern.compile(
+            "(?iu)(?<![\\p{L}\\p{N}.-])(?:[\\p{L}\\p{N}-]+\\.)+\\p{L}{2,}\\s+(?:domain\\s+)?(?:registration|renewal|transfer)\\b"
+                    + "|\\bdomain\\s+(?:registration|renewal|transfer)\\b");
 
     private final Map<SubscriptionCategory, List<Pattern>> signals = new EnumMap<>(SubscriptionCategory.class);
 
@@ -34,6 +37,8 @@ public class CategoryClassifier {
             if (matched > 0)
                 hits.put(category, matched);
         });
+        if (DOMAIN_ORDER.matcher(text).find())
+            hits.merge(SubscriptionCategory.INFRASTRUCTURE, (long) SIGNALS_NEEDED, Long::sum);
         if (hits.size() != 1)
             return CategoryGuess.UNSURE;
         Map.Entry<SubscriptionCategory, Long> only = hits.entrySet().iterator().next();

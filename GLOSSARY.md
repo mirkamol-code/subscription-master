@@ -125,7 +125,7 @@ _Avoid_: Metered, variable price
 ## Status
 
 **Free trial**:
-A Subscription the User has started without paying yet. It is never a Payment or current spending, and becomes Active on its first paid invoice.
+A Subscription the User has started without paying yet, including a first Billing cycle the Merchant gives for $0 with auto-renewal on, such as a free first year of a domain; its Trial end is then one Billing cycle after the order. It is never a Payment or current spending, and becomes Active on its first paid invoice.
 _Avoid_: Trial period, free plan, $0 subscription
 
 **Trial end**:

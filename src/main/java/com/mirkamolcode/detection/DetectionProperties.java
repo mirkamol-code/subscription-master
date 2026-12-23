@@ -45,6 +45,8 @@ public record DetectionProperties(
             List<String> promotion,
             List<String> accessEnds,
             List<String> accessEndsNow,
+            List<String> renewalEnabled,
+            List<String> freeTier,
             List<String> invoice,
             List<String> nonBilling
     ) {

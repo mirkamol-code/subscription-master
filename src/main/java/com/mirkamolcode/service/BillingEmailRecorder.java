@@ -119,10 +119,10 @@ public class BillingEmailRecorder {
             return;
         }
         if (analysis.kind() == EmailKind.TRIAL_STARTED) {
-            recordTrial(user, email, analysis);
+            recordTrial(user, email, analysis, message.bodyText());
             return;
         }
-        analysis.charges().forEach(charge -> recordCharge(user, email, charge));
+        analysis.charges().forEach(charge -> recordCharge(user, email, charge, message.bodyText()));
     }
 
     private void recordPriceChangeNotice(User user, BillingEmail email, BillingEmailAnalysis analysis) {
@@ -140,7 +140,7 @@ public class BillingEmailRecorder {
             subscription.noteLatestPriceChange(change);
     }
 
-    private void recordTrial(User user, BillingEmail email, BillingEmailAnalysis analysis) {
+    private void recordTrial(User user, BillingEmail email, BillingEmailAnalysis analysis, String bodyText) {
         Merchant merchant = analysis.merchant();
         Optional<MerchantTombstone> tombstone = tombstones.findByUserIdAndMerchantKey(user.getId(), merchant.key());
         if (tombstone.map(deleted -> deleted.covers(email.getReceivedAt())).orElse(false))
@@ -161,7 +161,7 @@ public class BillingEmailRecorder {
                 LocalDate.ofInstant(email.getReceivedAt(), ZoneOffset.UTC), null, null, null);
         started.refineTrial(trial);
         started.linkMerchant(merchant.key(), merchant.logoDomain());
-        started.applyDetectedCategory(categories.classify(merchant, Arrays.asList(email.getSubject(), email.getSenderDomain())));
+        started.applyDetectedCategory(categories.classify(merchant, Arrays.asList(email.getSubject(), email.getSenderDomain(), bodyText)));
         if (!merchant.known())
             started.flagUnconfirmedTrial();
         Subscription saved = subscriptions.save(started);
@@ -187,7 +187,7 @@ public class BillingEmailRecorder {
         }
         if (account.subscription().isPresent()) {
             Subscription existing = account.subscription().get();
-            recordCharge(user, email, charge);
+            recordCharge(user, email, charge, message.bodyText());
             existing.raiseRecurrenceConfidence((int) billingEmails.countBySubscriptionIdAndRecurrenceCandidateTrue(existing.getId()));
             return;
         }
@@ -271,7 +271,7 @@ public class BillingEmailRecorder {
         applyEvidence(subscription, invoice);
     }
 
-    private void recordCharge(User user, BillingEmail email, DetectedCharge charge) {
+    private void recordCharge(User user, BillingEmail email, DetectedCharge charge, String bodyText) {
         Optional<MerchantTombstone> tombstone = tombstones.findByUserIdAndMerchantKey(user.getId(), charge.merchant().key());
         if (tombstone.map(deleted -> deleted.covers(email.getReceivedAt())).orElse(false))
             return;
@@ -280,7 +280,7 @@ public class BillingEmailRecorder {
             holdForAccount(email, charge);
             return;
         }
-        Optional<TrackedSubscription> tracked = findOrCreateSubscription(user, email, charge, account, tombstone.isPresent());
+        Optional<TrackedSubscription> tracked = findOrCreateSubscription(user, email, charge, account, tombstone.isPresent(), bodyText);
         if (tracked.isEmpty())
             return;
         Subscription subscription = tracked.get().subscription();
@@ -340,7 +340,7 @@ public class BillingEmailRecorder {
     }
 
     private Optional<TrackedSubscription> findOrCreateSubscription(User user, BillingEmail email, DetectedCharge charge, AccountMatch account,
-                                                                   boolean wasDeleted) {
+                                                                   boolean wasDeleted, String bodyText) {
         Merchant merchant = charge.merchant();
         if (account.subscription().isPresent())
             return Optional.of(new TrackedSubscription(account.subscription().get(), false));
@@ -348,7 +348,7 @@ public class BillingEmailRecorder {
             return Optional.empty();
         Subscription created = createSubscription(user, charge);
         created.applyDetectedCategory(categories.classify(merchant, Arrays.asList(email.getSubject(), email.getSenderDomain(),
-                charge.planName())));
+                charge.planName(), bodyText)));
         created = subscriptions.save(created);
         returnGuessedInvoicesForReview(user.getId(), created);
         if (wasDeleted)

@@ -24,10 +24,13 @@ public class HeuristicParser implements EmailParser {
     private static final Pattern TOTAL_KEYWORD = Pattern.compile(
             "(?i)(?<!sub)total|amount (?:paid|charged)|charged|you paid|grand total");
 
+    private static final String NOT_A_BILLING_TERM = "(?!\\s*(?:warranty|guarantee|protection|ago|old|later|free|trial|money-back))";
     private static final Pattern ANNUAL = Pattern.compile(
-            "(?i)\\b(?:annual(?:ly)?|yearly|per year|a year|every year|12 months)\\b|/\\s?(?:yr|year)\\b");
+            "(?i)\\b(?:annual(?:ly)?|yearly|per year|a year|every year|12 months|" + singleUnitTerm("year") + ")(?![\\w(])"
+                    + NOT_A_BILLING_TERM + "|/\\s?(?:yr|year)\\b");
     private static final Pattern MONTHLY = Pattern.compile(
-            "(?i)\\b(?:monthly|per month|a month|every month)\\b|/\\s?(?:mo|month)\\b");
+            "(?i)\\b(?:monthly|per month|a month|every month|" + singleUnitTerm("month") + ")(?![\\w(])"
+                    + NOT_A_BILLING_TERM + "|/\\s?(?:mo|month)\\b");
     private static final Pattern WEEKLY = Pattern.compile(
             "(?i)\\b(?:weekly|per week|a week|every week)\\b|/\\s?(?:wk|week)\\b");
 
@@ -37,6 +40,10 @@ public class HeuristicParser implements EmailParser {
 
     private static final Pattern NEXT_BILLING_KEYWORD = Pattern.compile(
             "(?i)\\brenews?(?: on)?\\b|renewal date|next (?:billing|payment|charge)(?: date)?|will be (?:charged|billed)|next bill");
+
+    private static String singleUnitTerm(String unit) {
+        return "(?<!(?:warranty|guarantee|protection|within|return)\\W{1,3})(?:1|one)[- ]" + unit + "s?(?:\\(s\\))?";
+    }
 
     @Override
     public boolean supports(GmailMessage message) {

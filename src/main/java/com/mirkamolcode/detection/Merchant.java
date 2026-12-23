@@ -13,4 +13,8 @@ public record Merchant(
         SubscriptionCategory category,
         BillingFrequency defaultCycle,
         boolean known
-) {}
+) {
+    public Merchant withDisplayName(String name) {
+        return new Merchant(key, name, aliases, logoDomain, category, defaultCycle, known);
+    }
+}

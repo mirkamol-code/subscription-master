@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.jsoup.parser.Parser;
 
@@ -20,6 +21,7 @@ public record GmailMessage(
         MessageHeaders headers
 ) {
     private static final int MAX_ENTITY_DECODING_PASSES = 2;
+    private static final Pattern HTML_ONLY_NOTICE = Pattern.compile("(?i)\\bonly in html\\b|\\bhtml version\\b|\\bview (?:it )?in html\\b");
 
     public GmailMessage(String id, String threadId, Instant receivedAt, String from, String subject, String htmlBody, String textBody) {
         this(id, threadId, receivedAt, from, subject, htmlBody, textBody, List.of());
@@ -41,9 +43,13 @@ public record GmailMessage(
     }
 
     public String bodyText() {
-        if (textBody != null && !textBody.isBlank())
+        if (textBody != null && !textBody.isBlank() && !isHtmlOnlyStub())
             return decodeEntities(textBody);
         return htmlBody == null ? "" : decodeEntities(HtmlText.toLines(htmlBody));
+    }
+
+    private boolean isHtmlOnlyStub() {
+        return htmlBody != null && !htmlBody.isBlank() && HTML_ONLY_NOTICE.matcher(textBody).find();
     }
 
     private static String decodeEntities(String text) {

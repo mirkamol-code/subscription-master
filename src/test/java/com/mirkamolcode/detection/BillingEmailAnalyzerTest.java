@@ -852,6 +852,183 @@ class BillingEmailAnalyzerTest {
     }
 
     @Test
+    void analyze_shouldReadOrderSummaryFromHtml_whenTextPartIsOnlyAStub() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-06T20:04:51Z"),
+                "Namecheap Support <support@namecheap.example>", "Namecheap Order Summary (Order# 100000001);",
+                """
+                <p>Thank you for choosing Namecheap. Here's a summary of your order.</p>
+                <table><tr><td>Initial Charge:</td><td>$12.28</td></tr><tr><td>Final Cost:</td><td>$12.28</td></tr></table>
+                <table>
+                  <tr><th>TITLE</th><th>QTY</th><th>DURATION</th><th>PRICE</th><th>SUB TOTAL</th></tr>
+                  <tr><td>Domain Registration example.com</td><td>1</td><td>1 year</td><td>$12.08</td><td>$12.08 ICANN Fee $0.20</td></tr>
+                  <tr><td>Free Domain Privacy</td><td>1</td><td>1 year</td><td>$0.00</td><td>$0.00</td></tr>
+                  <tr><td colspan="4">TOTAL</td><td>$12.28</td></tr>
+                </table>
+                <p>Renewals: We strongly encourage you to select auto-renewal for your domains and other products.</p>
+                """,
+                """
+                Thank you for choosing Namecheap. Here's a summary of your order.
+                Initial Charge : $12.28
+                Final Cost : $12.28
+                Order details are available only in HTML email.
+                """));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.RECEIPT);
+        assertThat(analysis.merchant().displayName()).isEqualTo("Namecheap");
+        assertThat(analysis.billing().amount()).isEqualByComparingTo("12.28");
+        assertThat(analysis.billing().currency()).isEqualTo(CurrencyCode.USD);
+        assertThat(analysis.billing().cycle()).isEqualTo(BillingFrequency.ANNUAL);
+        assertThat(analysis.awaitingRepeat()).isFalse();
+    }
+
+    @Test
+    void analyze_shouldStartFreeTrial_whenFirstTermCostsNothingAndRenewsAutomatically() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-08-22T07:47:55Z"),
+                "name.com Support <noreply@name.example>", "Name.com - Order Confirmation - 20000001", null,
+                """
+                Order Confirmation
+                Here's a summary of your Name.com order on 8/22/2026.
+                Automatic renewal is now enabled through your default payment profile.
+                ORDER SUMMARY DURATION PRICE STATUS
+                example.app Registration 1 year(s) $0.00 Success
+                Order Total: $0.00
+                Setup a business email with a Titan Pro free trial. $0 for 30 days.
+                """));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.TRIAL_STARTED);
+        assertThat(analysis.merchant().displayName()).isEqualTo("name.com");
+        assertThat(analysis.trial().endsOn()).isEqualTo(LocalDate.of(2027, 8, 22));
+        assertThat(analysis.trial().priceAfterTrial()).isNull();
+        assertThat(analysis.trial().cycle()).isEqualTo(BillingFrequency.ANNUAL);
+        assertThat(analysis.trial().startConfirmed()).isTrue();
+    }
+
+    @Test
+    void analyze_shouldTrackHostingOrder_fromUnknownSender() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Cloud <billing@acmecloud.example>", "Order Confirmation #5001", null,
+                "Thanks for your order.\nVPS hosting, 1 month, Total $6.00\nYour server renews automatically."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.RECEIPT);
+        assertThat(analysis.billing().amount()).isEqualByComparingTo("6.00");
+        assertThat(analysis.billing().cycle()).isEqualTo(BillingFrequency.MONTHLY);
+        assertThat(analysis.awaitingRepeat()).isFalse();
+    }
+
+    @Test
+    void analyze_shouldWaitForRepeat_whenShopOrderOnlyMentionsWarrantyYear() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Shop <orders@acmeshop.example>", "Order Confirmation #7001", null,
+                "Thanks for your order.\nWireless headphones with 1 year warranty\nTotal $59.00\nYour order has shipped."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.isPayment()).isFalse();
+    }
+
+    @Test
+    void analyze_shouldWaitForRepeat_whenOrderTermIsSeveralYears() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Domains <billing@acmedomains.example>", "Order Summary #8001", null,
+                "Domain Registration example.com 2 years\nTotal $24.00"));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.isPayment()).isFalse();
+    }
+
+    @Test
+    void analyze_shouldIgnoreFreeForeverPlan_thatRenewsAutomatically() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Notes <billing@acmenotes.example>", "Your receipt", null,
+                "Welcome to the Free plan. Total $0.00 per month. Your plan renews automatically."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.IRRELEVANT);
+    }
+
+    @Test
+    void analyze_shouldKeepPayment_whenReceiptEndsWithZeroBalanceDue() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Netflix <info@account.netflix.com>", "Your receipt", null,
+                "Total: $10.00\nAmount paid: $10.00\nTotal due: $0.00\nYour plan renews automatically."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.RECEIPT);
+    }
+
+    @Test
+    void analyze_shouldNotStartTrial_forUnreadPlatformInvoice() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-12-07T13:20:00Z"),
+                "Apple <no_reply@email.apple.com>", "Your invoice from Apple.", null,
+                "Rechnung\nSome Game Plus\nTotal US$0,00\nYour subscription will automatically renew."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isNotEqualTo(EmailKind.TRIAL_STARTED);
+    }
+
+    @Test
+    void analyze_shouldNotRecordPayment_whenNoticeOnlyQuotesFinalCost() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Netflix <info@account.netflix.com>", "About your plan", null,
+                "From March 1 your plan's final cost will be $12.00 per month."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.isPayment()).isFalse();
+    }
+
+    @Test
+    void analyze_shouldIgnoreZeroPricedFreePlan_withoutAutoRenewal() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-01T09:00:00Z"),
+                "Acme Notes <billing@acmenotes.example>", "Your receipt", null,
+                "Welcome to the Free plan. Total $0.00 per month."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.IRRELEVANT);
+    }
+
+    @Test
     void isCandidate_shouldAcceptProcessorSender_withPlainSubject() {
         // given
         GmailMessage headers = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-11-02T09:00:00Z"),
