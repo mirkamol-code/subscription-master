@@ -1,6 +1,7 @@
 package com.mirkamolcode.service;
 
 import com.mirkamolcode.detection.BillingEmailAnalyzer;
+import com.mirkamolcode.detection.DetectionProperties;
 import com.mirkamolcode.detection.GmailQuery;
 import com.mirkamolcode.dto.response.GmailSyncStatusResponse;
 import com.mirkamolcode.entity.GmailConnection;
@@ -19,12 +20,14 @@ import com.mirkamolcode.model.SyncState;
 import com.mirkamolcode.repository.BillingEmailRepository;
 import com.mirkamolcode.repository.GmailConnectionRepository;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -49,6 +52,8 @@ public class GmailSyncService {
     private final GmailQuery query;
     private final CurrentUserService currentUser;
     private final ApplicationEventPublisher events;
+    private final int rulesVersion;
+    private final Clock clock;
 
     public GmailSyncService(GmailConnectionRepository connections,
                             BillingEmailRepository billingEmails,
@@ -60,7 +65,9 @@ public class GmailSyncService {
                             GmailAccessor gmailAccessor,
                             GmailQuery query,
                             CurrentUserService currentUser,
-                            ApplicationEventPublisher events) {
+                            ApplicationEventPublisher events,
+                            DetectionProperties detection,
+                            Clock clock) {
         this.connections = connections;
         this.billingEmails = billingEmails;
         this.syncState = syncState;
@@ -72,6 +79,8 @@ public class GmailSyncService {
         this.query = query;
         this.currentUser = currentUser;
         this.events = events;
+        this.rulesVersion = detection.rulesVersion();
+        this.clock = clock;
     }
 
     @Transactional
@@ -108,8 +117,9 @@ public class GmailSyncService {
             String latestHistoryId = gmailAccessor.callWithFreshToken(userId, gmail::fetchCurrentHistoryId);
             CandidateScan scan = findCandidateIds(userId, connection);
             syncState.recordTotal(claim, scan.ids().size());
-            int failures = scan.failures() + recordAll(claim, scan.ids());
-            syncState.complete(claim, latestHistoryId, failures == 0 ? null : SyncError.SOME_EMAILS_FAILED);
+            int failures = scan.failures() + recordAll(claim, scan);
+            requireStillConnected(userId);
+            syncState.complete(claim, latestHistoryId, failures == 0 ? null : SyncError.SOME_EMAILS_FAILED, rulesVersion);
         } catch (SyncClaimLostException e) {
             log.warn("Gmail sync for user {} stopped: a newer run took over", userId);
         } catch (GmailDisconnectedException e) {
@@ -129,17 +139,35 @@ public class GmailSyncService {
         Set<String> ids = new LinkedHashSet<>(failedMessages.findRetryableIds(userId));
         if (connection.getHistoryId() == null) {
             ids.addAll(listMessageIds(userId, query.buildLookbackQuery()));
-            return new CandidateScan(List.copyOf(ids), 0);
+            return new CandidateScan(List.copyOf(ids), 0, Set.of());
         }
+        int failures = addNewCandidateIds(userId, connection, ids);
+        if (!connection.isScannedWithOlderRulesThan(rulesVersion))
+            return new CandidateScan(List.copyOf(ids), failures, Set.of());
+        ids.addAll(listMessageIds(userId, query.buildLookbackQuery()));
+        Set<String> rechecks = Set.copyOf(billingEmails.findIrrelevantMessageIdsReceivedSince(userId,
+                query.calculateLookbackStart(clock.instant())));
+        ids.addAll(rechecks);
+        log.info("Gmail sync for user {} rescans its look-back window with newer detection rules ({} emails to recheck)",
+                userId, rechecks.size());
+        return new CandidateScan(List.copyOf(ids), failures, rechecks);
+    }
+
+    private void requireStillConnected(Long userId) {
+        if (connections.findByUserId(userId).filter(GmailConnection::isConnected).isEmpty())
+            throw new GmailDisconnectedException("Gmail was disconnected during the sync");
+    }
+
+    private int addNewCandidateIds(Long userId, GmailConnection connection, Set<String> ids) {
         try {
             CandidateScan fromHistory = findNewCandidateIds(userId, connection.getHistoryId());
             ids.addAll(fromHistory.ids());
-            return new CandidateScan(List.copyOf(ids), fromHistory.failures());
+            return fromHistory.failures();
         } catch (GmailHistoryExpiredException e) {
             log.info("Gmail history for user {} expired; listing mail since last sync", userId);
             Instant since = connection.getLastSyncedAt().minus(FALLBACK_OVERLAP);
             ids.addAll(listMessageIds(userId, query.buildReceivedAfterQuery(since)));
-            return new CandidateScan(List.copyOf(ids), 0);
+            return 0;
         }
     }
 
@@ -174,25 +202,28 @@ public class GmailSyncService {
                 failures++;
             }
         }
-        return new CandidateScan(candidates, failures);
+        return new CandidateScan(candidates, failures, Set.of());
     }
 
-    private int recordAll(SyncClaim claim, List<String> candidateIds) {
+    private int recordAll(SyncClaim claim, CandidateScan scan) {
         Long userId = claim.userId();
         int processed = 0;
         int failures = 0;
-        for (String id : candidateIds) {
-            if (!billingEmails.existsByUserIdAndGmailMessageId(userId, id) && !recordOne(userId, id))
+        for (String id : scan.ids()) {
+            if (scan.rechecks().contains(id)) {
+                if (!recordOne(userId, id, recorder::recheck))
+                    failures++;
+            } else if (!billingEmails.existsByUserIdAndGmailMessageId(userId, id) && !recordOne(userId, id, recorder::record))
                 failures++;
             syncState.recordProcessed(claim, ++processed);
         }
         return failures;
     }
 
-    private boolean recordOne(Long userId, String id) {
+    private boolean recordOne(Long userId, String id, BiConsumer<Long, GmailMessage> recording) {
         try {
             GmailMessage message = gmailAccessor.callWithFreshToken(userId, accessToken -> gmail.getMessage(accessToken, id));
-            recorder.record(userId, message);
+            recording.accept(userId, message);
             failedMessages.clearFailure(userId, id);
             return true;
         } catch (GmailDisconnectedException | SyncClaimLostException e) {
@@ -231,6 +262,6 @@ public class GmailSyncService {
     private record Page(List<String> ids, String nextPageToken) {
     }
 
-    private record CandidateScan(List<String> ids, int failures) {
+    private record CandidateScan(List<String> ids, int failures, Set<String> rechecks) {
     }
 }

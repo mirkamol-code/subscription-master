@@ -83,7 +83,7 @@ The last rate stored in the database, used when every source fails.
 _Avoid_: Cached rate
 
 **Sync**:
-One pass over a User's mailbox that turns new Billing emails into Subscriptions and Payments.
+One pass over a User's mailbox that turns new Billing emails into Subscriptions and Payments. After the detection rules improve, a User's next Sync also re-reads the whole look-back window once, including emails it had set aside as irrelevant.
 _Avoid_: Import, scan, crawl
 
 **Hidden subscription**:

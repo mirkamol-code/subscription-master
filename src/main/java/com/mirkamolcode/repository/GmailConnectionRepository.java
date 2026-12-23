@@ -58,12 +58,13 @@ public interface GmailConnectionRepository extends JpaRepository<GmailConnection
     @Query("""
             update GmailConnection c
                set c.syncState = com.mirkamolcode.model.SyncState.IDLE, c.lastSyncedAt = :now,
-                   c.historyId = coalesce(:historyId, c.historyId), c.syncError = :error
+                   c.historyId = coalesce(:historyId, c.historyId), c.syncError = :error,
+                   c.detectionRulesVersion = :rulesVersion
              where c.user.id = :userId and c.syncStartedAt = :claimedAt
                and c.syncState = com.mirkamolcode.model.SyncState.RUNNING
             """)
     int completeSync(@Param("userId") Long userId, @Param("claimedAt") Instant claimedAt, @Param("now") Instant now,
-                     @Param("historyId") String historyId, @Param("error") String error);
+                     @Param("historyId") String historyId, @Param("error") String error, @Param("rulesVersion") int rulesVersion);
 
     @Modifying
     @Query("""

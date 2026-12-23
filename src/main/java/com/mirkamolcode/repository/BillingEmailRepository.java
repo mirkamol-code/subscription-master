@@ -3,6 +3,7 @@ package com.mirkamolcode.repository;
 import com.mirkamolcode.detection.EmailKind;
 import com.mirkamolcode.entity.BillingEmail;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,19 @@ public interface BillingEmailRepository extends JpaRepository<BillingEmail, Long
                 or exists (select p from PaymentHistory p where p.billingEmail = e and p.subscription.id = :subscriptionId)
             order by e.receivedAt desc""")
     List<BillingEmail> findBySubscriptionIdOrderByReceivedAtDesc(@Param("subscriptionId") Long subscriptionId);
+
+    @Query("""
+            select e.gmailMessageId from BillingEmail e
+             where e.user.id = :userId and e.kind = com.mirkamolcode.detection.EmailKind.IRRELEVANT
+               and e.receivedAt >= :since""")
+    List<String> findIrrelevantMessageIdsReceivedSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            delete from BillingEmail e
+             where e.user.id = :userId and e.kind = com.mirkamolcode.detection.EmailKind.IRRELEVANT
+               and e.gmailMessageId = :gmailMessageId""")
+    int deleteIrrelevant(@Param("userId") Long userId, @Param("gmailMessageId") String gmailMessageId);
 
     @Modifying
     @Query("delete from BillingEmail e where e.user.id = :userId")
