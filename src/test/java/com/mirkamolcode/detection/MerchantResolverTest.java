@@ -49,6 +49,34 @@ class MerchantResolverTest {
     }
 
     @Test
+    void resolve_shouldDropRoleWord_fromUnknownSenderName() {
+        // when
+        Merchant merchant = underTest.resolve(message("Namecheap Support <support@namecheap.example>", "Order Summary")).orElseThrow();
+
+        // then
+        assertThat(merchant.displayName()).isEqualTo("Namecheap");
+        assertThat(merchant.key()).isEqualTo("namecheap");
+    }
+
+    @Test
+    void resolve_shouldDropEveryTrailingRoleWord_fromUnknownSenderName() {
+        // when
+        Merchant merchant = underTest.resolve(message("Acme Cloud Billing Team <billing@acmecloud.example>", "Your receipt")).orElseThrow();
+
+        // then
+        assertThat(merchant.displayName()).isEqualTo("Acme Cloud");
+    }
+
+    @Test
+    void resolve_shouldKeepName_whenItIsOnlyARoleWord() {
+        // when
+        Merchant merchant = underTest.resolve(message("Support <support@acmehost.example>", "Your receipt")).orElseThrow();
+
+        // then
+        assertThat(merchant.displayName()).isEqualTo("Support");
+    }
+
+    @Test
     void resolve_shouldNotUseLegacyAppleKey_forProcessorReceiptFromApple() {
         // when
         Merchant merchant = underTest.resolve(message("Stripe <receipts@stripe.com>", "Your receipt from Apple #1234")).orElseThrow();

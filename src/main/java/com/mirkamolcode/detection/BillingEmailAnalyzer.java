@@ -61,7 +61,10 @@ public class BillingEmailAnalyzer {
         if (kind != EmailKind.RECEIPT)
             return BillingEmailAnalysis.of(kind, merchant, null, null);
 
-        Optional<ParsedBilling> parsed = parseWithFirstMatchingParser(message).map(BillingEmailAnalyzer::dropNonPositiveAmount);
+        Optional<ParsedBilling> parsedAsWritten = parseWithFirstMatchingParser(message);
+        if (isFreeFirstBillingCycle(parsedAsWritten, message))
+            return BillingEmailAnalysis.trialStarted(merchant, toFreeFirstCycleTrial(parsedAsWritten.get(), merchant, message));
+        Optional<ParsedBilling> parsed = parsedAsWritten.map(BillingEmailAnalyzer::dropNonPositiveAmount);
         if (classifier.mentionsFreePlan(message) && !hasAmount(parsed))
             return BillingEmailAnalysis.irrelevant();
         boolean awaitingRepeat = !merchant.known() && !hasRecurringBilling(parsed, message);
@@ -116,6 +119,18 @@ public class BillingEmailAnalyzer {
         if (classifier.isConversation(headers) || !senders.isTrusted(headers))
             return false;
         return merchants.isKnownSender(headers) || classifier.hasBillingSubject(headers);
+    }
+
+    private boolean isFreeFirstBillingCycle(Optional<ParsedBilling> parsed, GmailMessage message) {
+        return parsed.filter(ParsedBilling::hasAmount).map(billing -> billing.amount().signum() == 0).orElse(false)
+                && classifier.confirmsAutoRenewal(message);
+    }
+
+    private static TrialDetails toFreeFirstCycleTrial(ParsedBilling billing, Merchant merchant, GmailMessage message) {
+        BillingFrequency cycle = billing.cycle() != null ? billing.cycle() : merchant.defaultCycle();
+        LocalDate orderedOn = billing.paymentDate() != null ? billing.paymentDate() : message.receivedOnUtc();
+        LocalDate endsOn = cycle == null ? null : cycle.addTo(orderedOn);
+        return new TrialDetails(endsOn, true, null, cycle, true);
     }
 
     private static ParsedBilling dropNonPositiveAmount(ParsedBilling billing) {

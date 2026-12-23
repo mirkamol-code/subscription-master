@@ -63,6 +63,20 @@ class GmailMessageTest {
                 "Line two");
     }
 
+    @Test
+    void bodyText_shouldReadHtml_whenTextPartSaysDetailsAreOnlyInHtml() {
+        // given
+        GmailMessage message = new GmailMessage("m-1", "t-1", Instant.parse("2026-11-06T20:04:51Z"), "Shop <support@shop.example>",
+                "Order Summary", "<table><tr><td>Domain Registration example.com</td><td>1 year</td><td>$12.28</td></tr></table>",
+                "Final Cost : $12.28\nOrder details are available only in HTML email.");
+
+        // when
+        String text = message.bodyText();
+
+        // then
+        assertThat(text).contains("Domain Registration example.com", "1 year");
+    }
+
     private static GmailMessage withHtml(String html) {
         return new GmailMessage("m-1", "t-1", Instant.parse("2026-10-12T05:08:00Z"), "Billing <billing@example.com>",
                 "Invoice", html, null);

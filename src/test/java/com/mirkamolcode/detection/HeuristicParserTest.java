@@ -55,6 +55,9 @@ class HeuristicParserTest {
             Total $9.99 per month. Switch to annual billing and save 20%.     | MONTHLY
             Billed monthly: $5.00. Annual plans are also available.            | MONTHLY
             You paid $99.00 for 12 months. Try our monthly plan too.          | ANNUAL
+            Domain Registration example.com 1 year(s) Total $12.28            | ANNUAL
+            VPS hosting, 1 month, Total $6.00                                  | MONTHLY
+            One-year plan. Total $49.00                                        | ANNUAL
             """)
     void parse_shouldFindBillingCycle(String text, BillingFrequency cycle) {
         // when
@@ -185,6 +188,29 @@ class HeuristicParserTest {
 
         // then
         assertThat(parsed).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Headphones with 1 year warranty. Total $59.00",
+            "Includes 1-year protection plan. Total $59.00",
+            "Your first order one year ago. Total $59.00",
+            "Get 1 month free. Total $59.00"})
+    void parse_shouldNotReadProductTermsAsBillingCycle(String text) {
+        // when
+        ParsedBilling parsed = underTest.parse(message(text)).orElseThrow();
+
+        // then
+        assertThat(parsed.cycle()).isNull();
+    }
+
+    @Test
+    void parse_shouldNotReadElevenMonthsAsMonthly() {
+        // when
+        ParsedBilling parsed = underTest.parse(message("Prepaid for 11 months. Total $55.00")).orElseThrow();
+
+        // then
+        assertThat(parsed.cycle()).isNull();
     }
 
     private static GmailMessage message(String text) {

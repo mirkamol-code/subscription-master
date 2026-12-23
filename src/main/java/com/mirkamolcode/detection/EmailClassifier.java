@@ -33,6 +33,7 @@ public class EmailClassifier {
     private final Pattern promotion;
     private final Pattern accessEnds;
     private final Pattern accessEndsNow;
+    private final Pattern renewalEnabled;
     private final Pattern invoice;
     private final Pattern nonBilling;
 
@@ -57,6 +58,7 @@ public class EmailClassifier {
         this.promotion = anyPhrase(keywords.promotion());
         this.accessEnds = anyPhrase(keywords.accessEnds());
         this.accessEndsNow = anyPhrase(keywords.accessEndsNow());
+        this.renewalEnabled = anyPhrase(keywords.renewalEnabled());
         this.invoice = anyPhrase(keywords.invoice());
         this.nonBilling = anyPhrase(keywords.nonBilling());
     }
@@ -111,6 +113,10 @@ public class EmailClassifier {
 
     public boolean isRecurringInvoiceCandidate(GmailMessage message) {
         return matchesSubjectOrBody(invoice, message) && !matchesSubjectOrBody(nonBilling, message);
+    }
+
+    public boolean confirmsAutoRenewal(GmailMessage message) {
+        return matchesSubjectOrBody(renewalEnabled, message);
     }
 
     public boolean mentionsRecurringBilling(GmailMessage message) {

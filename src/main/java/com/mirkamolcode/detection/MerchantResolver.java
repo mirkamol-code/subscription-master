@@ -27,6 +27,8 @@ public class MerchantResolver {
     public static final String APPLE_EARLIER_PURCHASES_KEY = "apple-earlier-purchases";
     private static final String UNREAD_PLATFORM_KEY_SUFFIX = "-unparsed";
     private static final String LINE_ITEM_KEY_SUFFIX = "-item";
+    private static final Pattern TRAILING_ROLE_WORD = Pattern.compile(
+            "(?i)(?:[\\s,\\-|]+(?:customer|support|billing|team|no-?reply|notifications?))+$");
 
     private final List<DetectionProperties.MerchantConfig> merchants;
     private final List<String> processors;
@@ -134,7 +136,7 @@ public class MerchantResolver {
     }
 
     private static String senderLabel(GmailMessage message) {
-        return message.senderName().isBlank() ? extractOrganizationLabel(message.senderDomain()) : message.senderName();
+        return message.senderName().isBlank() ? extractOrganizationLabel(message.senderDomain()) : dropTrailingRoleWord(message.senderName());
     }
 
     private Merchant unknownMerchant(String displayName, String logoDomain, String keyIfNameIsReserved) {
@@ -145,6 +147,11 @@ public class MerchantResolver {
 
     private boolean isReservedKey(String key) {
         return reservedKeys.contains(key) || key.endsWith(UNREAD_PLATFORM_KEY_SUFFIX);
+    }
+
+    private static String dropTrailingRoleWord(String senderName) {
+        String trimmed = TRAILING_ROLE_WORD.matcher(senderName.trim()).replaceFirst("");
+        return trimmed.isBlank() ? senderName : trimmed;
     }
 
     private static String extractOrganizationLabel(String domain) {

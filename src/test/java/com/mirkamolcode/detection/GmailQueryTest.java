@@ -47,6 +47,15 @@ class GmailQueryTest {
     }
 
     @Test
+    void buildLookbackQuery_shouldCoverOrderStyleReceipts() {
+        // when
+        String query = underTest.buildLookbackQuery();
+
+        // then
+        assertThat(query).contains("\"order summary\"", "\"order confirmation\"");
+    }
+
+    @Test
     void buildReceivedAfterQuery_shouldUseEpochSeconds() {
         // when
         String query = underTest.buildReceivedAfterQuery(Instant.parse("2026-10-01T00:00:00Z"));
