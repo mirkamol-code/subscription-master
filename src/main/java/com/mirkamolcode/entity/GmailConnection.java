@@ -36,6 +36,9 @@ public class GmailConnection extends AuditableEntity {
     @Column(insertable = false, updatable = false)
     private Instant lastSyncedAt;
 
+    @Column(nullable = false, insertable = false, updatable = false)
+    private int detectionRulesVersion;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16, insertable = false, updatable = false)
     private SyncState syncState = SyncState.IDLE;
@@ -107,6 +110,10 @@ public class GmailConnection extends AuditableEntity {
 
     public String getHistoryId() {
         return historyId;
+    }
+
+    public boolean isScannedWithOlderRulesThan(int rulesVersion) {
+        return detectionRulesVersion < rulesVersion;
     }
 
     public Instant getLastSyncedAt() {

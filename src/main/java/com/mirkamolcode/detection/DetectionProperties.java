@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record DetectionProperties(
         String query,
         String lookback,
+        int rulesVersion,
         Keywords keywords,
         List<MerchantConfig> merchants,
         List<String> processors,

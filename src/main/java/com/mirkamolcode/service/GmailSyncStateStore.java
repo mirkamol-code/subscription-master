@@ -44,9 +44,9 @@ public class GmailSyncStateStore {
         requireOwnership(claim, connections.updateSyncProcessed(claim.userId(), claim.claimedAt(), processed, now()));
     }
 
-    public void complete(SyncClaim claim, String historyId, SyncError error) {
+    public void complete(SyncClaim claim, String historyId, SyncError error, int rulesVersion) {
         requireOwnership(claim, connections.completeSync(claim.userId(), claim.claimedAt(), now(), historyId,
-                error == null ? null : error.name()));
+                error == null ? null : error.name(), rulesVersion));
     }
 
     public void fail(SyncClaim claim, SyncError error) {

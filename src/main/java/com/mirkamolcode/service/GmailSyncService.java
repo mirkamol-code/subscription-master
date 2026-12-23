@@ -1,6 +1,7 @@
 package com.mirkamolcode.service;
 
 import com.mirkamolcode.detection.BillingEmailAnalyzer;
+import com.mirkamolcode.detection.DetectionProperties;
 import com.mirkamolcode.detection.GmailQuery;
 import com.mirkamolcode.dto.response.GmailSyncStatusResponse;
 import com.mirkamolcode.entity.GmailConnection;
@@ -49,6 +50,7 @@ public class GmailSyncService {
     private final GmailQuery query;
     private final CurrentUserService currentUser;
     private final ApplicationEventPublisher events;
+    private final int rulesVersion;
 
     public GmailSyncService(GmailConnectionRepository connections,
                             BillingEmailRepository billingEmails,
@@ -60,7 +62,8 @@ public class GmailSyncService {
                             GmailAccessor gmailAccessor,
                             GmailQuery query,
                             CurrentUserService currentUser,
-                            ApplicationEventPublisher events) {
+                            ApplicationEventPublisher events,
+                            DetectionProperties detection) {
         this.connections = connections;
         this.billingEmails = billingEmails;
         this.syncState = syncState;
@@ -72,6 +75,7 @@ public class GmailSyncService {
         this.query = query;
         this.currentUser = currentUser;
         this.events = events;
+        this.rulesVersion = detection.rulesVersion();
     }
 
     @Transactional
@@ -109,7 +113,7 @@ public class GmailSyncService {
             CandidateScan scan = findCandidateIds(userId, connection);
             syncState.recordTotal(claim, scan.ids().size());
             int failures = scan.failures() + recordAll(claim, scan.ids());
-            syncState.complete(claim, latestHistoryId, failures == 0 ? null : SyncError.SOME_EMAILS_FAILED);
+            syncState.complete(claim, latestHistoryId, failures == 0 ? null : SyncError.SOME_EMAILS_FAILED, rulesVersion);
         } catch (SyncClaimLostException e) {
             log.warn("Gmail sync for user {} stopped: a newer run took over", userId);
         } catch (GmailDisconnectedException e) {
@@ -131,16 +135,31 @@ public class GmailSyncService {
             ids.addAll(listMessageIds(userId, query.buildLookbackQuery()));
             return new CandidateScan(List.copyOf(ids), 0);
         }
+        int failures = addNewCandidateIds(userId, connection, ids);
+        if (connection.isScannedWithOlderRulesThan(rulesVersion))
+            ids.addAll(rescanLookback(userId));
+        return new CandidateScan(List.copyOf(ids), failures);
+    }
+
+    private int addNewCandidateIds(Long userId, GmailConnection connection, Set<String> ids) {
         try {
             CandidateScan fromHistory = findNewCandidateIds(userId, connection.getHistoryId());
             ids.addAll(fromHistory.ids());
-            return new CandidateScan(List.copyOf(ids), fromHistory.failures());
+            return fromHistory.failures();
         } catch (GmailHistoryExpiredException e) {
             log.info("Gmail history for user {} expired; listing mail since last sync", userId);
             Instant since = connection.getLastSyncedAt().minus(FALLBACK_OVERLAP);
             ids.addAll(listMessageIds(userId, query.buildReceivedAfterQuery(since)));
-            return new CandidateScan(List.copyOf(ids), 0);
+            return 0;
         }
+    }
+
+    private List<String> rescanLookback(Long userId) {
+        List<String> lookbackIds = listMessageIds(userId, query.buildLookbackQuery());
+        if (!lookbackIds.isEmpty())
+            billingEmails.deleteIrrelevantAmong(userId, lookbackIds);
+        log.info("Gmail sync for user {} rescans {} emails with newer detection rules", userId, lookbackIds.size());
+        return lookbackIds;
     }
 
     private List<String> listMessageIds(Long userId, String gmailQuery) {

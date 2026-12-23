@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface BillingEmailRepository extends JpaRepository<BillingEmail, Long> {
     @Query("""
@@ -41,6 +42,14 @@ public interface BillingEmailRepository extends JpaRepository<BillingEmail, Long
                 or exists (select p from PaymentHistory p where p.billingEmail = e and p.subscription.id = :subscriptionId)
             order by e.receivedAt desc""")
     List<BillingEmail> findBySubscriptionIdOrderByReceivedAtDesc(@Param("subscriptionId") Long subscriptionId);
+
+    @Transactional
+    @Modifying
+    @Query("""
+            delete from BillingEmail e
+             where e.user.id = :userId and e.kind = com.mirkamolcode.detection.EmailKind.IRRELEVANT
+               and e.gmailMessageId in :gmailMessageIds""")
+    int deleteIrrelevantAmong(@Param("userId") Long userId, @Param("gmailMessageIds") Collection<String> gmailMessageIds);
 
     @Modifying
     @Query("delete from BillingEmail e where e.user.id = :userId")

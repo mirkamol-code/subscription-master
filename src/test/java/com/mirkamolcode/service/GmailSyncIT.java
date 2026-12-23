@@ -218,6 +218,57 @@ class GmailSyncIT extends AbstractTestConfig {
     }
 
     @Test
+    void sync_shouldRescanLookback_whenMailboxWasScannedWithOlderDetectionRules() {
+        // given
+        GMAIL.mailbox(NETFLIX_OCT);
+        underTest.sync(userId);
+        jdbc.update("update gmail_connections set detection_rules_version = 0 where user_id = ?", userId);
+        GMAIL.mailbox(NETFLIX_NOV, NETFLIX_OCT);
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        assertThat(GMAIL.listQueries).hasSize(2);
+        assertThat(GMAIL.listQueries.get(1)).endsWith(" newer_than:13m");
+        assertThat(paymentHistoryRepository.findBySubscriptionIdOrderByPaymentDateDesc(subscription("netflix").getId())).hasSize(2);
+        Integer rulesVersion = jdbc.queryForObject("select detection_rules_version from gmail_connections where user_id = ?",
+                Integer.class, userId);
+        assertThat(rulesVersion).isEqualTo(1);
+    }
+
+    @Test
+    void sync_shouldRecheckEmailMarkedIrrelevant_whenDetectionRulesChanged() {
+        // given
+        GMAIL.mailbox(NETFLIX_OCT);
+        underTest.sync(userId);
+        User user = userRepository.findById(userId).orElseThrow();
+        billingEmailRepository.save(BillingEmail.irrelevant(user, NETFLIX_NOV.id(), NETFLIX_NOV.receivedAt()));
+        jdbc.update("update gmail_connections set detection_rules_version = 0 where user_id = ?", userId);
+        GMAIL.mailbox(NETFLIX_NOV, NETFLIX_OCT);
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        assertThat(subscription("netflix").getLastPaymentDate()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void sync_shouldNotRescanLookback_whenDetectionRulesAreCurrent() {
+        // given
+        GMAIL.mailbox(NETFLIX_OCT);
+        underTest.sync(userId);
+        GMAIL.mailbox(NETFLIX_NOV, NETFLIX_OCT);
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        assertThat(GMAIL.listQueries).hasSize(1);
+    }
+
+    @Test
     void sync_shouldFallBackToListingMailSinceLastSync_whenGmailHistoryExpired() {
         // given
         GMAIL.mailbox(NETFLIX_OCT);

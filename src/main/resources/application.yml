@@ -88,6 +88,7 @@ app:
     detection:
       query: 'subject:(receipt OR invoice OR "payment received" OR "your subscription" OR renewal OR renewed OR "payment failed" OR declined OR canceled OR cancelled OR "won''t renew" OR "plan ended" OR "free trial" OR "order summary" OR "order confirmation")'
       lookback: 13m
+      rules-version: 1
       keywords:
         receipt-subject: [receipt, invoice, "payment received", "payment confirmation", "order confirmation", "thanks for your payment", "your receipt", "order summary"]
         subscription-subject: ["your subscription", renewal, renewed]
