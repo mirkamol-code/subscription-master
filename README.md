@@ -163,7 +163,7 @@ Copy [`.env.example`](.env.example) to `.env` and fill it in.
    - `https://www.googleapis.com/auth/gmail.send` (sensitive)
 6. **OAuth client:** *Google Auth Platform → Clients → Create client*, type **Web application**. Under *Authorized redirect URIs* add:
    - `http://localhost:8080/api/login/oauth2/code/google`
-   - `https://subscriptionmaster.app/api/login/oauth2/code/google` (production)
+   - `https://api.subscriptionmaster.app/api/login/oauth2/code/google` (production: login starts and ends on the API host, so the login cookie survives)
 7. **Copy the client ID and secret** into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 > **Testing mode limits.** While the app is in *Testing*, only listed test users can sign in and Google expires their refresh tokens after **7 days**; users then see the reconnect prompt and sign in again. Publishing to everyone requires Google's app verification, and because `gmail.readonly` is a restricted scope, a yearly third-party security assessment (CASA).
