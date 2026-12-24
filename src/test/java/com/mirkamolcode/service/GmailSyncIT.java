@@ -27,6 +27,7 @@ import com.mirkamolcode.model.CurrencyCode;
 import com.mirkamolcode.model.PaymentMethodType;
 import com.mirkamolcode.model.ReviewReason;
 import com.mirkamolcode.model.GmailConnectionStatus;
+import com.mirkamolcode.repository.FailedGmailMessageRepository;
 import com.mirkamolcode.security.TokenCipher;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -84,6 +85,8 @@ class GmailSyncIT extends AbstractTestConfig {
     private CacheManager cacheManager;
     @Autowired
     private DetectionProperties detectionProperties;
+    @Autowired
+    private FailedGmailMessageRepository failedGmailMessageRepository;
 
     private TokenResponse tokens;
     private Long userId;
@@ -255,6 +258,27 @@ class GmailSyncIT extends AbstractTestConfig {
 
         // then
         assertThat(subscription("netflix").getLastPaymentDate()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void sync_shouldRecheckIrrelevantEmailOnRetry_whenItsRecheckFailedDuringRescan() {
+        // given
+        GMAIL.mailbox(NETFLIX_OCT);
+        underTest.sync(userId);
+        User user = userRepository.findById(userId).orElseThrow();
+        billingEmailRepository.save(BillingEmail.irrelevant(user, NETFLIX_NOV.id(), NETFLIX_NOV.receivedAt()));
+        GMAIL.deliver(NETFLIX_NOV);
+        jdbc.update("update gmail_connections set detection_rules_version = 0 where user_id = ?", userId);
+        GMAIL.failingIds.add(NETFLIX_NOV.id());
+        underTest.sync(userId);
+        GMAIL.failingIds.clear();
+
+        // when
+        underTest.sync(userId);
+
+        // then
+        assertThat(subscription("netflix").getLastPaymentDate()).isEqualTo(LocalDate.of(2026, 11, 30));
+        assertThat(failedGmailMessageRepository.findByUserIdAndGmailMessageId(userId, NETFLIX_NOV.id())).isEmpty();
     }
 
     @Test
