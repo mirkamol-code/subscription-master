@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -136,21 +137,30 @@ public class GmailSyncService {
     }
 
     private CandidateScan findCandidateIds(Long userId, GmailConnection connection) {
-        Set<String> ids = new LinkedHashSet<>(failedMessages.findRetryableIds(userId));
+        List<String> retries = failedMessages.findRetryableIds(userId);
+        Set<String> ids = new LinkedHashSet<>(retries);
+        Set<String> rechecks = new HashSet<>(findIrrelevantRetries(userId, retries));
         if (connection.getHistoryId() == null) {
             ids.addAll(listMessageIds(userId, query.buildLookbackQuery()));
-            return new CandidateScan(List.copyOf(ids), 0, Set.of());
+            return new CandidateScan(List.copyOf(ids), 0, Set.copyOf(rechecks));
         }
         int failures = addNewCandidateIds(userId, connection, ids);
         if (!connection.isScannedWithOlderRulesThan(rulesVersion))
-            return new CandidateScan(List.copyOf(ids), failures, Set.of());
+            return new CandidateScan(List.copyOf(ids), failures, Set.copyOf(rechecks));
         ids.addAll(listMessageIds(userId, query.buildLookbackQuery()));
-        Set<String> rechecks = Set.copyOf(billingEmails.findIrrelevantMessageIdsReceivedSince(userId,
-                query.calculateLookbackStart(clock.instant())));
-        ids.addAll(rechecks);
+        List<String> lookbackRechecks = billingEmails.findIrrelevantMessageIdsReceivedSince(userId,
+                query.calculateLookbackStart(clock.instant()));
+        rechecks.addAll(lookbackRechecks);
+        ids.addAll(lookbackRechecks);
         log.info("Gmail sync for user {} rescans its look-back window with newer detection rules ({} emails to recheck)",
                 userId, rechecks.size());
-        return new CandidateScan(List.copyOf(ids), failures, rechecks);
+        return new CandidateScan(List.copyOf(ids), failures, Set.copyOf(rechecks));
+    }
+
+    private List<String> findIrrelevantRetries(Long userId, List<String> retries) {
+        if (retries.isEmpty())
+            return List.of();
+        return billingEmails.findIrrelevantMessageIdsIn(userId, retries);
     }
 
     private void requireStillConnected(Long userId) {

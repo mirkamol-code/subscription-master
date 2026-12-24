@@ -10,6 +10,15 @@ class MerchantResolverTest {
     private final MerchantResolver underTest = new MerchantResolver(EmailFixtures.detectionProperties());
 
     @Test
+    void isUsageBased_shouldBeTrue_forDigitalOcean() {
+        // when
+        boolean usageBased = underTest.isUsageBased("digitalocean");
+
+        // then
+        assertThat(usageBased).isTrue();
+    }
+
+    @Test
     void resolve_shouldKeyUnknownSenderByItsDomain_whenItsNameIsTheLegacyAppleKey() {
         // when
         Merchant merchant = underTest.resolve(message("Apple <billing@apple-billing.com>", "Your monthly invoice")).orElseThrow();

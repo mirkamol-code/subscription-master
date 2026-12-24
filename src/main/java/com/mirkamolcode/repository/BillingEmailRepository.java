@@ -49,6 +49,13 @@ public interface BillingEmailRepository extends JpaRepository<BillingEmail, Long
                and e.receivedAt >= :since""")
     List<String> findIrrelevantMessageIdsReceivedSince(@Param("userId") Long userId, @Param("since") Instant since);
 
+    @Query("""
+            select e.gmailMessageId from BillingEmail e
+             where e.user.id = :userId and e.kind = com.mirkamolcode.detection.EmailKind.IRRELEVANT
+               and e.gmailMessageId in :gmailMessageIds""")
+    List<String> findIrrelevantMessageIdsIn(@Param("userId") Long userId,
+                                            @Param("gmailMessageIds") Collection<String> gmailMessageIds);
+
     @Modifying(flushAutomatically = true)
     @Query("""
             delete from BillingEmail e
