@@ -88,7 +88,7 @@ app:
     detection:
       query: 'subject:(receipt OR invoice OR "payment received" OR "your subscription" OR renewal OR renewed OR "payment failed" OR declined OR canceled OR cancelled OR "won''t renew" OR "plan ended" OR "free trial" OR "order summary" OR "order confirmation")'
       lookback: 13m
-      rules-version: 1
+      rules-version: 2
       keywords:
         receipt-subject: [receipt, invoice, "payment received", "payment confirmation", "order confirmation", "thanks for your payment", "your receipt", "order summary"]
         subscription-subject: ["your subscription", renewal, renewed]
@@ -144,6 +144,7 @@ app:
         - { key: canva, display-name: Canva, senders: [canva.com], category: PRODUCTIVITY }
         - { key: dropbox, display-name: Dropbox, senders: [dropbox.com, dropboxmail.com], category: PRODUCTIVITY }
         - { key: hetzner, display-name: Hetzner, aliases: [Hetzner Online, Hetzner Cloud], senders: [hetzner.com, hetzner.de], category: INFRASTRUCTURE, default-cycle: MONTHLY, usage-based: true }
+        - { key: digitalocean, display-name: DigitalOcean, aliases: [Digital Ocean], senders: [digitalocean.com], category: INFRASTRUCTURE, default-cycle: MONTHLY, usage-based: true }
   google:
     oauth-base-url: https://oauth2.googleapis.com
     connect-timeout: 2s

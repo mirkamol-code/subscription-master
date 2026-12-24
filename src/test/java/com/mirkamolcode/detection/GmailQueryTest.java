@@ -41,7 +41,7 @@ class GmailQueryTest {
         String query = underTest.buildLookbackQuery();
 
         // then
-        assertThat(query).contains("anthropic.com", "stripe.com", "paddle.com", "payments-noreply@google.com",
+        assertThat(query).contains("anthropic.com", "digitalocean.com", "stripe.com", "paddle.com", "payments-noreply@google.com",
                 "googleplay-noreply@google.com");
         assertThat(query).doesNotContain(" OR  OR ", "( OR", "OR )");
     }

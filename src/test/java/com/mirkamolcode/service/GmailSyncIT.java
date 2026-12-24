@@ -1,6 +1,7 @@
 package com.mirkamolcode.service;
 
 import com.mirkamolcode.AbstractTestConfig;
+import com.mirkamolcode.detection.DetectionProperties;
 import com.mirkamolcode.detection.EmailFixtures;
 import com.mirkamolcode.detection.EmailKind;
 import com.mirkamolcode.detection.MerchantResolver;
@@ -81,6 +82,8 @@ class GmailSyncIT extends AbstractTestConfig {
     private ApplicationEvents events;
     @Autowired
     private CacheManager cacheManager;
+    @Autowired
+    private DetectionProperties detectionProperties;
 
     private TokenResponse tokens;
     private Long userId;
@@ -234,7 +237,7 @@ class GmailSyncIT extends AbstractTestConfig {
         assertThat(paymentHistoryRepository.findBySubscriptionIdOrderByPaymentDateDesc(subscription("netflix").getId())).hasSize(2);
         Integer rulesVersion = jdbc.queryForObject("select detection_rules_version from gmail_connections where user_id = ?",
                 Integer.class, userId);
-        assertThat(rulesVersion).isEqualTo(1);
+        assertThat(rulesVersion).isEqualTo(detectionProperties.rulesVersion());
     }
 
     @Test

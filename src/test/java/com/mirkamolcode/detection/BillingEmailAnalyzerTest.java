@@ -283,6 +283,27 @@ class BillingEmailAnalyzerTest {
     }
 
     @Test
+    void analyze_shouldDetectDigitalOceanInvoice_asMonthlyInfrastructureReceipt() {
+        // given
+        GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-do", "t-do", Instant.parse("2027-01-01T10:00:00Z"),
+                "DigitalOcean <support@digitalocean.com>", "[DigitalOcean] Your 2026-12 invoice is available", null,
+                "Your invoice for December 2026 is available. Total due: $6.00. Your card will be charged automatically."));
+
+        // when
+        BillingEmailAnalysis analysis = underTest.analyze(message);
+
+        // then
+        assertThat(analysis.kind()).isEqualTo(EmailKind.RECEIPT);
+        assertThat(analysis.merchant().key()).isEqualTo("digitalocean");
+        assertThat(analysis.merchant().displayName()).isEqualTo("DigitalOcean");
+        assertThat(analysis.billing().amount()).isEqualByComparingTo("6.00");
+        assertThat(analysis.billing().currency()).isEqualTo(CurrencyCode.USD);
+        assertThat(analysis.billing().cycle()).isEqualTo(BillingFrequency.MONTHLY);
+        assertThat(analysis.merchant().category()).isEqualTo(SubscriptionCategory.INFRASTRUCTURE);
+        assertThat(analysis.awaitingRepeat()).isFalse();
+    }
+
+    @Test
     void analyze_shouldOnlyHoldUnknownSenderInvoiceForRepeat_evenWhenItMentionsBillingPeriodAndAutomaticDebit() {
         // given
         GmailMessage message = EmailFixtures.authenticated(new GmailMessage("m-1", "t-1", Instant.parse("2026-10-12T05:08:00Z"),
